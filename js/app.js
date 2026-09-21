@@ -15,6 +15,7 @@
     showAssets: true,
     showIndex: true,
     indexOpacity: 0.8,
+    classFilter: "all",
     basemap: "streets",
     focusParent: null,           // sublocation the asset layer is filtered to
     data: {
@@ -39,11 +40,32 @@
     return sub || null;
   }
 
+  /** Subsectors of a sector that belong to the active hazard and are enabled. */
+  function subsectorsForHazard(sectorKey) {
+    const sector = CRVA_CONFIG.sectors[sectorKey];
+    if (!sector) return {};
+    const out = {};
+    Object.entries(sector.subsectors).forEach(([k, ss]) => {
+      if (ss.enabled && ss.hazard === state.hazard) out[k] = ss;
+    });
+    return out;
+  }
+
+  /** Sectors that have at least one subsector for the active hazard. */
+  function sectorsForHazard() {
+    const out = {};
+    Object.entries(CRVA_CONFIG.sectors).forEach(([k, sec]) => {
+      if (sec.enabled && Object.keys(subsectorsForHazard(k)).length > 0) out[k] = sec;
+    });
+    return out;
+  }
+
   function selectionEnabled() {
     const h = CRVA_CONFIG.hazards[state.hazard];
     const s = CRVA_CONFIG.sectors[state.sector];
     const ss = subsectorCfg();
-    return !!(h && h.enabled && s && s.enabled && ss && ss.enabled && ss.indexLayer);
+    return !!(h && h.enabled && s && s.enabled && ss && ss.enabled &&
+              ss.indexLayer && ss.hazard === state.hazard);
   }
 
   /* -------------------------------------------------------------- filters */
@@ -65,8 +87,8 @@
   function buildFilters() {
     fillSelect($("hazardSelect"), CRVA_CONFIG.hazards, state.hazard);
 
-    // Sector select, with a leading "None" option so the user can view a hazard
-    // surface on its own without any subsector overlay.
+    // Sector select — only sectors that have subsectors for the active hazard,
+    // plus a leading "None" so the user can view the hazard surface alone.
     const secEl = $("sectorSelect");
     secEl.innerHTML = "";
     const noneOpt = document.createElement("option");
@@ -74,11 +96,17 @@
     noneOpt.textContent = "None — hazard only";
     if (state.sector === "__none__") noneOpt.selected = true;
     secEl.appendChild(noneOpt);
-    Object.entries(CRVA_CONFIG.sectors).forEach(([key, node]) => {
+
+    const avail = sectorsForHazard();
+    // If the current sector has nothing for this hazard, fall back to first available.
+    if (state.sector !== "__none__" && !avail[state.sector]) {
+      const first = Object.keys(avail)[0];
+      state.sector = first || "__none__";
+    }
+    Object.entries(avail).forEach(([key, node]) => {
       const opt = document.createElement("option");
       opt.value = key;
-      opt.textContent = node.enabled ? node.label : `${node.label} — coming soon`;
-      opt.disabled = !node.enabled;
+      opt.textContent = node.label;
       if (key === state.sector) opt.selected = true;
       secEl.appendChild(opt);
     });
@@ -95,23 +123,33 @@
     if (!comps.some(c => c.key === state.component)) {
       state.component = comps[0] ? comps[0].key : state.component;
     }
+
+    // Dropdown selector for the CRVA component (Exposure / Vulnerability /
+    // Risk / Impact / …). Only the components this subsector actually has.
+    const sel = document.createElement("select");
+    sel.id = "componentSelect";
     comps.forEach(c => {
-      const id = `comp_${c.key}`;
-      const row = document.createElement("label");
-      row.className = "radio-row";
-      row.setAttribute("for", id);
-      row.innerHTML = `
-        <input type="radio" name="component" id="${id}" value="${c.key}"
-               ${c.key === state.component ? "checked" : ""}>
-        <span class="radio-dot" aria-hidden="true"></span>
-        <span class="radio-label">${c.label}</span>
-        ${c.inverted ? '<span class="tag-inv" title="High is good — ramp is reversed">inverted</span>' : ""}`;
-      row.querySelector("input").addEventListener("change", () => {
-        state.component = c.key;
-        renderAll({ restyleOnly: true });
-      });
-      wrap.appendChild(row);
+      const opt = document.createElement("option");
+      opt.value = c.key;
+      opt.textContent = c.inverted ? `${c.label} (inverted)` : c.label;
+      if (c.key === state.component) opt.selected = true;
+      sel.appendChild(opt);
     });
+    sel.addEventListener("change", () => {
+      state.component = sel.value;
+      renderAll({ restyleOnly: true });
+      buildComponentRadios();   // refresh the inverted-note under the dropdown
+    });
+    wrap.appendChild(sel);
+
+    // Note when the active component is inverted (high = good, ramp reversed).
+    const active = comps.find(c => c.key === state.component);
+    if (active && active.inverted) {
+      const note = document.createElement("p");
+      note.className = "rail-hint";
+      note.textContent = "High is a good outcome — the colour ramp is reversed so dark still marks the worst areas.";
+      wrap.appendChild(note);
+    }
   }
 
   function fillSubsectors() {
@@ -122,12 +160,10 @@
       return;
     }
     subEl.disabled = false;
-    const sector = CRVA_CONFIG.sectors[state.sector];
-    const subs = sector ? sector.subsectors : {};
+    const subs = subsectorsForHazard(state.sector);   // hazard-filtered
     const keys = Object.keys(subs);
     if (!keys.includes(state.subsector)) {
-      const firstEnabled = keys.find(k => subs[k].enabled);
-      state.subsector = firstEnabled || keys[0];
+      state.subsector = keys[0];
     }
     fillSelect(subEl, subs, state.subsector);
   }
@@ -135,6 +171,9 @@
   function wireFilters() {
     $("hazardSelect").addEventListener("change", e => {
       state.hazard = e.target.value;
+      // Rebuild the sector, subsector and component menus so only this hazard's
+      // linked layers are offered, then load.
+      buildFilters();
       loadAndRender();
     });
 
@@ -147,7 +186,21 @@
 
     $("subsectorSelect").addEventListener("change", e => {
       state.subsector = e.target.value;
+      state.classFilter = "all";
+      const cf = $("classFilter"); if (cf) cf.value = "all";
       loadAndRender();
+    });
+
+    $("classFilter").addEventListener("change", e => {
+      state.classFilter = e.target.value;
+      if (subsectorCfg()) {
+        MapView.setClassFilter(state.classFilter, subsectorCfg(), state.component, state.schemes);
+      }
+    });
+
+    $("colorScheme").addEventListener("change", e => {
+      CRVA_CONFIG.activeScheme = e.target.value;
+      renderAll({ restyleOnly: true });
     });
 
     $("resetView").addEventListener("click", () => {
@@ -384,21 +437,10 @@
     const dist = Stats.classDistribution(features, ss, state.component, scheme);
 
     // --- KPI cards ------------------------------------------------------
-    if (hasAssets) {
-      const k = Stats.kpis(features, state.assetStats);
-      $("kpiUnits").textContent = k.units;
-      $("kpiAssets").textContent = k.assets.toLocaleString();
-      $("kpiVeryHigh").textContent = k.veryHigh.toLocaleString();
-      $("kpiVeryHighPct").textContent = `${k.veryHighPct}% of all ${ss.assetLabel.toLowerCase()}`;
-      $("kpiHighPlus").textContent = k.highPlus.toLocaleString();
-      $("kpiHighPlusPct").textContent = `${k.highPlusPct}% of all ${ss.assetLabel.toLowerCase()}`;
-      $("kpiAssetLabel").textContent = ss.assetLabel;
-      $("kpiUnitsLabel").textContent = `${unitLabel} analysed`;
-      $("kpiVeryHighLabel").textContent = "In very high risk zones";
-      $("kpiHighPlusLabel").textContent = "In high + very high zones";
-      state.lastStats = { kpis: k };
-    } else {
-      // Polygon-only subsector: KPIs describe the index polygons themselves
+    // KPIs always describe the SELECTED COMPONENT's class distribution, so they
+    // change with every dropdown. When the subsector also has an asset (point)
+    // layer, the asset totals are shown as extra context, not as the main KPIs.
+    {
       const vhigh = dist.dist[5] || 0;
       const high = dist.dist[4] || 0;
       const classified = features.length - dist.noData;
@@ -406,28 +448,35 @@
       const compLabel = DataService.componentLabel(state.component).toLowerCase();
 
       $("kpiUnits").textContent = features.length;
-      $("kpiAssets").textContent = classified.toLocaleString();
-      $("kpiAssetLabel").textContent = `${unitLabel} classified`;
       $("kpiUnitsLabel").textContent = `${unitLabel} analysed`;
+
+      if (hasAssets) {
+        // context card: total assets in the layer
+        const k = Stats.kpis(features, state.assetStats);
+        $("kpiAssets").textContent = k.assets.toLocaleString();
+        $("kpiAssetLabel").textContent = ss.assetLabel;
+      } else {
+        $("kpiAssets").textContent = classified.toLocaleString();
+        $("kpiAssetLabel").textContent = `${unitLabel} classified`;
+      }
+
       $("kpiVeryHigh").textContent = vhigh.toLocaleString();
       $("kpiVeryHighLabel").textContent = `Highest ${compLabel} class`;
       $("kpiVeryHighPct").textContent = `${pct(vhigh)}% of ${unitLabel.toLowerCase()}`;
       $("kpiHighPlus").textContent = (high + vhigh).toLocaleString();
-      $("kpiHighPlusLabel").textContent = "Top two classes";
+      $("kpiHighPlusLabel").textContent = `Top two ${compLabel} classes`;
       $("kpiHighPlusPct").textContent = `${pct(high + vhigh)}% of ${unitLabel.toLowerCase()}`;
+
       state.lastStats = { kpis: {
-        units: features.length, assets: classified,
+        units: features.length,
+        assets: hasAssets ? Stats.kpis(features, state.assetStats).assets : classified,
         veryHigh: vhigh, veryHighPct: pct(vhigh),
         highPlus: high + vhigh, highPlusPct: pct(high + vhigh)
       } };
     }
 
-    // --- Chart A --------------------------------------------------------
-    if (hasAssets) {
-      $("chartATitle").textContent = `${ss.assetLabel} by flood risk zone`;
-      Charts.renderAssetRiskChart("chartAssets", state.assetStats, ss.assetLabel);
-    } else {
-      // Bar of index-polygon counts per class for the active component
+    // --- Chart A: selected component's class distribution (always responds) --
+    {
       const barStats = { byClass: dist.dist };
       $("chartATitle").textContent =
         `${unitLabel} by ${DataService.componentLabel(state.component).toLowerCase()} class`;

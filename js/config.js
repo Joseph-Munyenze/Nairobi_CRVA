@@ -40,7 +40,7 @@ const CRVA_CONFIG = {
       label: "Social Sector", enabled: true,
       subsectors: {
         health: {
-          label: "Health (Flood)", enabled: true,
+          label: "Health (Flood)", enabled: true, hazard: "flood",
           indexLayer: "data/flood_health_areas.geojson",
           nameField: "Name",
           // Facilities aggregated into the 147 KNBS areas as a visible choropleth.
@@ -66,6 +66,7 @@ const CRVA_CONFIG = {
           assetClassField: "RiskClass", assetTypeField: "Type", assetOwnerField: "Owner"
         },
         aqHealth: {
+          hazard: "airquality",
           label: "Health (Air Quality)", enabled: true,
           indexLayer: "data/aq_health.geojson", nameField: "Name",
           components: ["risk", "exposure", "vulnerability", "hazardZone"],
@@ -75,6 +76,7 @@ const CRVA_CONFIG = {
                          { field: "riskRank", label: "Risk rank", format: "int" } ]
         },
         aqEducation: {
+          hazard: "airquality",
           label: "Education (Air Quality)", enabled: true,
           indexLayer: "data/aq_education.geojson", nameField: "Name",
           components: ["risk", "exposure", "vulnerability", "hazardZone"],
@@ -84,6 +86,7 @@ const CRVA_CONFIG = {
                          { field: "riskRank", label: "Risk rank", format: "int" } ]
         },
         aqPopulation: {
+          hazard: "airquality",
           label: "Population (Air Quality)", enabled: true,
           indexLayer: "data/aq_population.geojson", nameField: "Name",
           components: ["risk", "exposure", "vulnerability", "hazardZone"],
@@ -93,6 +96,7 @@ const CRVA_CONFIG = {
                          { field: "riskRank", label: "Risk rank", format: "int" } ]
         },
         aqOverall: {
+          hazard: "airquality",
           label: "Socioeconomic Overall (Air Quality)", enabled: true,
           indexLayer: "data/aq_overall.geojson", nameField: "Name",
           components: ["risk", "impact", "hazardZone"],
@@ -100,7 +104,19 @@ const CRVA_CONFIG = {
           unitLabel: "Areas", unitLabelOne: "area",
           extraFields: [ { field: "zoneLabel", label: "Hazard zone", format: "text" },
                          { field: "riskRank", label: "Risk rank", format: "int" } ]
-        }
+        },
+        aqSports: {
+          hazard: "airquality",
+          label: "Sports & Recreation (Air Quality)", enabled: true,
+          indexLayer: "data/aq_sports.geojson", nameField: "Name",
+          components: ["vulnerability", "sensitivity", "adaptiveCap", "hazardZone"],
+          indices: { vulnerability: "vulnerability", sensitivity: "sensitivity",
+                     adaptiveCap: "adaptiveCap", hazardZone: "hazardZone" },
+          unitLabel: "Areas", unitLabelOne: "area",
+          extraFields: [ { field: "zoneLabel", label: "Hazard zone", format: "text" },
+                         { field: "greenPct", label: "Green space %", format: "num" } ]
+        },
+        ...makeWaterStressSocio()
       }
     },
 
@@ -153,6 +169,19 @@ const CRVA_CONFIG = {
   floodRamp:    ["#deebf7", "#9ecae1", "#4292c6", "#2171b5", "#08306b"],
   noDataColor:  "#c9d1d9",
 
+  /* Selectable colour schemes (user picks in the left rail). Each is a 5-class
+     sequential ramp, low → high. The inverted twin is used for Adaptive
+     Capacity so dark always marks the worst outcome. */
+  colorSchemes: {
+    teal:          ["#edf8fb", "#b2e2e2", "#66c2a4", "#2ca25f", "#006d2c"],
+    blue:          ["#eff3ff", "#bdd7e7", "#6baed6", "#3182bd", "#08519c"],
+    viridis:       ["#fde725", "#5ec962", "#21918c", "#3b528b", "#440154"],
+    plasma:        ["#f0f921", "#fca636", "#e16462", "#b12a90", "#0d0887"],
+    redyellowgreen:["#1a9641", "#a6d96a", "#ffffbf", "#fdae61", "#d7191c"],
+    purple:        ["#f2f0f7", "#cbc9e2", "#9e9ac8", "#756bb1", "#54278f"]
+  },
+  activeScheme: "teal",
+
   hazardRamps: {
     flood:      ["#deebf7", "#9ecae1", "#4292c6", "#2171b5", "#08306b"],
     airquality: ["#e0ecf4", "#9ebcda", "#8c96c6", "#8856a7", "#810f7c"],
@@ -179,7 +208,7 @@ function makeFloodInfra() {
   const subs = {};
   for (const [key, label] of Object.entries(defs)) {
     subs[key] = {
-      label, enabled: true,
+      label, enabled: true, hazard: "flood",
       indexLayer: `data/flood_${key}.geojson`, nameField: "Name",
       components: ["risk", "impact", "exposure", "sensitivity", "vulnerability", "adaptiveCap"],
       indices: { risk: "risk", impact: "impact", exposure: "exposure",
@@ -197,16 +226,39 @@ function makeColdHeatFinance() {
   const subs = {};
   for (const [key, label] of Object.entries(defs)) {
     subs[key] = {
-      label, enabled: true,
+      label, enabled: true, hazard: "coldheat",
       indexLayer: `data/coldheat_${key}.geojson`, nameField: "Name",
       components: ["impact", "exposure", "sensitivity", "vulnerability", "adaptiveCap"],
       indices: { impact: "impact", exposure: "exposure", sensitivity: "sensitivity",
         vulnerability: "vulnerability", adaptiveCap: "adaptiveCap" },
       noData: { field: "dataStatus", equals: "NO_DATA",
         appliesTo: ["impact", "exposure", "sensitivity", "vulnerability", "adaptiveCap"] },
-      unitLabel: "Sublocations", unitLabelOne: "sublocation",
+      unitLabel: "Areas", unitLabelOne: "area",
       extraFields: [ { field: "division", label: "Division", format: "text" },
                      { field: "dataStatus", label: "Data status", format: "text" } ]
+    };
+  }
+  return subs;
+}
+
+function makeWaterStressSocio() {
+  const defs = {
+    wsHealth:    { label: "Health (Water Stress)",                file: "wshealth" },
+    wsEducation: { label: "Education (Water Stress)",             file: "wseducation" },
+    wsCommunity: { label: "Community Centres (Water Stress)",     file: "wscommunity" },
+    wsSports:    { label: "Sports, Culture & Arts (Water Stress)",file: "wssports" },
+    wsOverall:   { label: "Socioeconomic Overall (Water Stress)", file: "wsoverall" }
+  };
+  const subs = {};
+  for (const [key, d] of Object.entries(defs)) {
+    subs[key] = {
+      label: d.label, enabled: true, hazard: "waterstress",
+      indexLayer: `data/${d.file}.geojson`, nameField: "Name",
+      components: ["risk", "impact", "exposure", "hazardZone"],
+      indices: { risk: "risk", impact: "impact", exposure: "exposure", hazardZone: "hazardZone" },
+      unitLabel: "Areas", unitLabelOne: "area",
+      extraFields: [ { field: "zoneLabel", label: "Hazard zone", format: "text" },
+                     { field: "totalPop", label: "Total population", format: "int" } ]
     };
   }
   return subs;

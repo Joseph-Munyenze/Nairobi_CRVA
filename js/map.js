@@ -19,6 +19,7 @@ const MapView = (() => {
   let panelCtl = null;
   let indexOpacity = 0.80;        // choropleth fill opacity, user-adjustable
   let indexVisible = true;
+  let classFilter = "all";     // left-rail class highlight
 
   /* ------------------------------------------------------------------ init */
 
@@ -370,12 +371,18 @@ const MapView = (() => {
   function styleFor(feature, subsector, componentKey, scheme) {
     const v = DataService.getComponentValue(feature, subsector, componentKey);
     const cls = scheme.classOf(v);
+
+    // Class filter: when a single class is selected, dim everything else.
+    const dimmed = classFilter !== "all" && String(cls) !== String(classFilter);
+    const baseFill = cls === null ? 0.55 : 1;
+    const fillOpacity = (dimmed ? 0.08 : baseFill) * indexOpacity;
+
     return {
       fillColor: DataService.colorForClass(cls, componentKey),
-      fillOpacity: (cls === null ? 0.55 : 1) * indexOpacity,
-      color: "#ffffff",
-      weight: 0.8,
-      opacity: Math.min(1, indexOpacity + 0.2)   // keep boundaries readable
+      fillOpacity,
+      color: dimmed ? "#e5e9ef" : "#ffffff",
+      weight: dimmed ? 0.4 : 0.8,
+      opacity: dimmed ? 0.4 : Math.min(1, indexOpacity + 0.2)
     };
   }
 
@@ -449,6 +456,12 @@ const MapView = (() => {
   }
 
   /** Restyle in place when the component changes (cheaper than a full rebuild). */
+  /** Highlight only one class (1-5) or "all"; restyles in place. */
+  function setClassFilter(value, subsector, componentKey, schemes) {
+    classFilter = value;
+    restyleIndexLayer(subsector, componentKey, schemes);
+  }
+
   function restyleIndexLayer(subsector, componentKey, schemes) {
     if (!indexLayer) return;
     const scheme = schemes[componentKey];
@@ -527,10 +540,17 @@ const MapView = (() => {
       style: f => {
         const ramp = hazardRampFor(hazardCfg);
         const raw = DataService.getField(f, field);
-        const c = contScheme
-          ? (ramp[(contScheme.classOf(raw) || 1) - 1] || "transparent")
-          : ((raw >= 1 && raw <= 5) ? ramp[raw - 1] : "transparent");
-        return { fillColor: c, fillOpacity: 0.75, color: c, weight: 0.2 };
+        let c = "transparent";
+        if (raw !== null && raw !== undefined && raw !== "") {
+          if (contScheme) {
+            const cls = contScheme.classOf(raw);
+            c = cls ? (ramp[cls - 1] || "transparent") : "transparent";
+          } else if (raw >= 1 && raw <= 5) {
+            c = ramp[raw - 1];
+          }
+        }
+        const on = c !== "transparent";
+        return { fillColor: c, fillOpacity: on ? 0.75 : 0, color: c, weight: on ? 0.2 : 0 };
       },
       interactive: false
     });
@@ -658,7 +678,7 @@ const MapView = (() => {
     renderIndexLayer, restyleIndexLayer,
     renderHazardLayer, renderHazardRaster, renderHazardLegend, toggleHazard,
     renderAssetLayer, toggleAssets, filterAssetsByParent,
-    toggleIndex, setIndexOpacity,
+    toggleIndex, setIndexOpacity, setClassFilter,
     addControlPanel, setPanelLayer,
     zoomToFeatureByName, resetView, fitToData, clearAll,
     setFeatureClickHandler, invalidate,

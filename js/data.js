@@ -272,7 +272,9 @@ const DataService = (() => {
   /** Ramp for a component. Adaptive Capacity gets the red→green ramp so that
       the worst outcome is red for every component. */
   function rampFor(componentKey) {
-    return isInverted(componentKey) ? CRVA_CONFIG.rampInverted : CRVA_CONFIG.ramp;
+    const schemes = CRVA_CONFIG.colorSchemes || {};
+    const base = schemes[CRVA_CONFIG.activeScheme] || CRVA_CONFIG.ramp;
+    return isInverted(componentKey) ? [...base].slice().reverse() : base;
   }
 
   function colorForClass(cls, componentKey) {

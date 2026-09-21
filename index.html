@@ -11,7 +11,7 @@
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
         integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-  <link rel="stylesheet" href="css/style.css?v=1788894606545">
+  <link rel="stylesheet" href="css/style.css?v=1789999816236">
 </head>
 
 <body>
@@ -48,8 +48,33 @@
     <hr class="rule">
 
     <div class="field">
-      <label id="componentLabel">CRVA component</label>
-      <div id="componentGroup" class="radio-group" role="radiogroup" aria-labelledby="componentLabel"></div>
+      <label for="componentSelect" id="componentLabel">Component</label>
+      <div id="componentGroup"></div>
+    </div>
+
+    <div class="field">
+      <label for="classFilter">Highlight class</label>
+      <select id="classFilter">
+        <option value="all">All classes</option>
+        <option value="5">Very High only</option>
+        <option value="4">High only</option>
+        <option value="3">Moderate only</option>
+        <option value="2">Low only</option>
+        <option value="1">Very Low only</option>
+      </select>
+      <p class="rail-hint">Dims everything except the chosen class, so you can see exactly which areas fall in it.</p>
+    </div>
+
+    <div class="field">
+      <label for="colorScheme">Colour scheme</label>
+      <select id="colorScheme">
+        <option value="teal">Cool teal (default)</option>
+        <option value="blue">Blues</option>
+        <option value="viridis">Viridis</option>
+        <option value="plasma">Plasma (warm)</option>
+        <option value="redyellowgreen">Red–Yellow–Green</option>
+        <option value="purple">Purples</option>
+      </select>
     </div>
 
     <hr class="rule">
@@ -171,12 +196,12 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 
-<script src="js/config.js?v=1788894606545"></script>
-<script src="js/data.js?v=1788894606545"></script>
-<script src="js/stats.js?v=1788894606545"></script>
-<script src="js/charts.js?v=1788894606545"></script>
-<script src="js/map.js?v=1788894606545"></script>
-<script src="js/report.js?v=1788894606545"></script>
-<script src="js/app.js?v=1788894606545"></script>
+<script src="js/config.js?v=1789999816236"></script>
+<script src="js/data.js?v=1789999816236"></script>
+<script src="js/stats.js?v=1789999816236"></script>
+<script src="js/charts.js?v=1789999816236"></script>
+<script src="js/map.js?v=1789999816236"></script>
+<script src="js/report.js?v=1789999816236"></script>
+<script src="js/app.js?v=1789999816236"></script>
 </body>
 </html>

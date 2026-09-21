@@ -1157,3 +1157,12 @@ select option:disabled { color: var(--grey-dark2); }
   opacity: 0.6;
   cursor: wait;
 }
+
+/* inline hint next to a rail label */
+.hint-inline {
+  font-weight: 400;
+  font-size: 9px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--grey-dark2);
+}
