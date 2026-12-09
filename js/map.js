@@ -8,8 +8,6 @@ const MapView = (() => {
   let indexLayer = null;      // choropleth of the index polygons
   let hazardLayer = null;     // background hazard surface
   let assetLayer = null;      // point assets
-  let boundsLayer = null;     // sublocation outlines only (context)
-  let boundsVisible = false;
   let legendCtl, infoCtl;
   let baseLayers = {};
   let hazardRenderer = null;
@@ -17,8 +15,6 @@ const MapView = (() => {
   let assetFilterParent = null;   // when set, only assets in this polygon show
   let activeHazardCfg = null;     // hazard cfg currently rendered, for the legend
   let activeHazardContScheme = null;
-  let activeHazardField = null;   // field used by the current hazard geojson layer
-  let activeHazardRaster = null;  // georaster currently rendered, for recolouring
   let onFeatureClick = null;
   let panelCtl = null;
   let indexOpacity = 0.80;        // choropleth fill opacity, user-adjustable
@@ -81,12 +77,6 @@ const MapView = (() => {
     map.createPane("hazardPane");
     map.getPane("hazardPane").style.zIndex = 350;
     hazardRenderer = L.canvas({ pane: "hazardPane" });
-
-    // Pane for the sublocation outlines — above the choropleth (overlayPane 400)
-    // so the boundary lines read clearly on top of any fill.
-    map.createPane("boundsPane");
-    map.getPane("boundsPane").style.zIndex = 450;
-    map.getPane("boundsPane").style.pointerEvents = "none";
 
     L.control.scale({ imperial: false, position: "bottomright" }).addTo(map);
     addLegend();
@@ -151,10 +141,11 @@ const MapView = (() => {
 
       const opacityBlock = hideOpacity ? "" : `
             <div class="mp-slider">
-              <span class="mp-val" id="mpOpacityVal" hidden>${Math.round(indexOpacity * 100)}%</span>
+              <h5>Choropleth opacity
+                <span class="mp-val" id="mpOpacityVal">${Math.round(indexOpacity * 100)}%</span>
+              </h5>
               <input type="range" id="mpOpacity" min="0" max="100" step="5"
-                     value="${Math.round(indexOpacity * 100)}" class="mp-range"
-                     aria-label="Layer opacity">
+                     value="${Math.round(indexOpacity * 100)}" class="mp-range">
               <p class="mp-hint">Turn down to read the hazard surface underneath.</p>
             </div>`;
 
@@ -287,21 +278,22 @@ const MapView = (() => {
     const label = DataService.componentLabel(componentKey);
     const fmt = v => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(3));
 
-    // Vertical legend: one row per class, highest (Very High) at the top down to
-    // Very Low, each with its swatch, name and value range.
-    const rows = CRVA_CONFIG.classes.slice().reverse().map(c => {
-      const i = c.value - 1;
+    // Compact ramp: five swatches in a row, class names beneath the ends.
+    // Exact break values live in each swatch's tooltip, so the legend stays small.
+    let swatches = "";
+    CRVA_CONFIG.classes.forEach((c, i) => {
       const lo = i === 0 ? scheme.min : scheme.breaks[i - 1];
       const hi = scheme.breaks[i];
       const range = scheme.method === "pre-classified"
         ? `Class ${c.value}`
         : `${fmt(lo)} – ${fmt(hi)}`;
-      return `<div class="lg-row">
-                <span class="lg-sw" style="background:${DataService.colorForClass(c.value, componentKey)}"></span>
-                <span class="lg-lbl">${c.label}</span>
-                <span class="lg-rng">${range}</span>
-              </div>`;
-    }).join("");
+      swatches += `<span class="lg-sw" style="background:${DataService.colorForClass(c.value, componentKey)}"
+                         title="${c.label}: ${range}"></span>`;
+    });
+
+    const ends = inverted
+      ? ["Very low (worst)", "Very high (best)"]
+      : ["Very low", "Very high"];
 
     const noData = scheme.excluded > 0 ? `
       <div class="lg-nodata" title="${scheme.excluded} features excluded from classification">
@@ -331,7 +323,8 @@ const MapView = (() => {
         <button type="button" class="lg-toggle" aria-label="Collapse legend">−</button>
       </div>
       <div class="lg-body">
-        <div class="lg-rows">${rows}</div>
+        <div class="lg-ramp">${swatches}</div>
+        <div class="lg-ends"><span>${ends[0]}</span><span>${ends[1]}</span></div>
         ${noData}
         ${invNote}
         ${hazardBlock}
@@ -355,18 +348,18 @@ const MapView = (() => {
     if (!legendCtl._div) return;
     const ramp = hazardRampFor(hazardCfg);
     const label = hazardCfg.label || "Hazard";
-    const rows = CRVA_CONFIG.classes.slice().reverse().map(c => `
-      <div class="lg-row">
-        <span class="lg-sw" style="background:${ramp[c.value - 1]}"></span>
-        <span class="lg-lbl">${c.label}</span>
-      </div>`).join("");
+    let swatches = "";
+    CRVA_CONFIG.classes.forEach((c, i) => {
+      swatches += `<span class="lg-sw" style="background:${ramp[i]}" title="${c.label}"></span>`;
+    });
     legendCtl._div.innerHTML = `
       <div class="lg-head">
         <h4>${label}</h4>
         <button type="button" class="lg-toggle" aria-label="Collapse legend">−</button>
       </div>
       <div class="lg-body">
-        <div class="lg-rows">${rows}</div>
+        <div class="lg-ramp">${swatches}</div>
+        <div class="lg-ends"><span>Very low</span><span>Very high</span></div>
       </div>`;
     const btn = legendCtl._div.querySelector(".lg-toggle");
     btn.addEventListener("click", () => {
@@ -489,13 +482,6 @@ const MapView = (() => {
    */
   /** Ramp for a hazard surface, keyed by the hazard's own id. */
   function hazardRampFor(hazardCfg) {
-    // The colour-scheme dropdown recolours the hazard surface too: when a scheme
-    // is active, use it so hazard and choropleth share one theme. Falls back to
-    // the hazard's own default ramp, then flood.
-    const schemes = CRVA_CONFIG.colorSchemes || {};
-    if (CRVA_CONFIG.activeScheme && schemes[CRVA_CONFIG.activeScheme]) {
-      return schemes[CRVA_CONFIG.activeScheme];
-    }
     const id = hazardCfg && hazardCfg.__id;
     return (id && CRVA_CONFIG.hazardRamps && CRVA_CONFIG.hazardRamps[id])
       || CRVA_CONFIG.floodRamp;
@@ -504,11 +490,10 @@ const MapView = (() => {
   function renderHazardRaster(georaster, hazardCfg) {
     if (hazardLayer) { map.removeLayer(hazardLayer); hazardLayer = null; }
     activeHazardCfg = hazardCfg || null;
-    activeHazardRaster = georaster || null;
-    activeHazardField = null;
     if (!georaster || typeof GeoRasterLayer !== "function") return null;
 
     const noData = hazardCfg.hazardNoData || [];
+    const ramp = hazardRampFor(hazardCfg);
 
     hazardLayer = new GeoRasterLayer({
       georaster,
@@ -520,40 +505,10 @@ const MapView = (() => {
         if (v === null || v === undefined || isNaN(v)) return null;
         if (noData.includes(v)) return null;
         const c = Math.round(v);
-        const ramp = hazardRampFor(hazardCfg);   // read live so theme changes apply
         return (c >= 1 && c <= 5) ? ramp[c - 1] : null;
       }
     });
     return hazardLayer;
-  }
-
-  /** Recolour the hazard surface in place when the colour theme changes. */
-  function restyleHazard() {
-    if (!hazardLayer) return;
-    if (activeHazardRaster) {
-      if (typeof hazardLayer.redraw === "function") hazardLayer.redraw();
-      return;
-    }
-    // GeoJSON hazard: style closures read hazardRampFor live, so re-apply.
-    const cont = activeHazardContScheme;
-    const field = activeHazardField;
-    const cfg = activeHazardCfg;
-    if (!field || !cfg) return;
-    hazardLayer.eachLayer(l => {
-      const ramp = hazardRampFor(cfg);
-      const raw = DataService.getField(l.feature, field);
-      let c = "transparent";
-      if (raw !== null && raw !== undefined && raw !== "") {
-        if (cont) {
-          const cls = cont.classOf(raw);
-          c = cls ? (ramp[cls - 1] || "transparent") : "transparent";
-        } else if (raw >= 1 && raw <= 5) {
-          c = ramp[raw - 1];
-        }
-      }
-      const on = c !== "transparent";
-      l.setStyle({ fillColor: c, fillOpacity: on ? 0.75 : 0, color: c, weight: on ? 0.2 : 0 });
-    });
   }
 
   function renderHazardLayer(geojson, hazardCfg) {
@@ -562,8 +517,6 @@ const MapView = (() => {
     if (!geojson) return null;
 
     const field = hazardCfg.hazardClassField;
-    activeHazardField = field;
-    activeHazardRaster = null;
 
     // Continuous hazard (e.g. cold/heat 0.36–0.94): Jenks-class it into 1–5.
     let contScheme = null;
@@ -668,28 +621,6 @@ const MapView = (() => {
     if (assetLayer && map.hasLayer(assetLayer)) assetLayer.bringToFront();
   }
 
-  /* ------------------------------------------------ sublocation boundaries */
-
-  /** Outlines only — no fill — drawn from the same index polygons, for context. */
-  function renderBoundsLayer(geojson) {
-    if (boundsLayer) { map.removeLayer(boundsLayer); boundsLayer = null; }
-    if (!geojson) return null;
-    boundsLayer = L.geoJSON(geojson, {
-      pane: "boundsPane",
-      interactive: false,
-      style: () => ({ fill: false, color: "#455a64", weight: 0.8, opacity: 0.85 })
-    });
-    if (boundsVisible) boundsLayer.addTo(map);
-    return boundsLayer;
-  }
-
-  function toggleBounds(on) {
-    boundsVisible = on;
-    if (!boundsLayer) return;
-    if (on) boundsLayer.addTo(map);
-    else if (map.hasLayer(boundsLayer)) map.removeLayer(boundsLayer);
-  }
-
   /** Set choropleth fill opacity (0-1) and restyle in place. */
   function setIndexOpacity(value, subsector, componentKey, schemes) {
     indexOpacity = Math.max(0, Math.min(1, value));
@@ -725,21 +656,16 @@ const MapView = (() => {
 
   function resetView() {
     if (indexLayer) map.fitBounds(indexLayer.getBounds(), { padding: [10, 10] });
-    else if (hazardLayer && typeof hazardLayer.getBounds === "function") {
-      try { map.fitBounds(hazardLayer.getBounds(), { padding: [10, 10] }); return; }
-      catch (e) { /* raster or no bounds — fall through */ }
-      map.setView(CRVA_CONFIG.defaults.center, CRVA_CONFIG.defaults.zoom);
-    }
     else map.setView(CRVA_CONFIG.defaults.center, CRVA_CONFIG.defaults.zoom);
   }
 
   function fitToData() { resetView(); }
 
   function clearAll() {
-    [indexLayer, hazardLayer, assetLayer, boundsLayer].forEach(l => {
+    [indexLayer, hazardLayer, assetLayer].forEach(l => {
       if (l && map.hasLayer(l)) map.removeLayer(l);
     });
-    indexLayer = hazardLayer = assetLayer = boundsLayer = null;
+    indexLayer = hazardLayer = assetLayer = null;
     if (legendCtl._div) legendCtl._div.innerHTML = "";
     hideInfo();
   }
@@ -750,10 +676,9 @@ const MapView = (() => {
   return {
     init, setBasemap,
     renderIndexLayer, restyleIndexLayer,
-    renderHazardLayer, renderHazardRaster, renderHazardLegend, toggleHazard, restyleHazard,
+    renderHazardLayer, renderHazardRaster, renderHazardLegend, toggleHazard,
     renderAssetLayer, toggleAssets, filterAssetsByParent,
     toggleIndex, setIndexOpacity, setClassFilter,
-    renderBoundsLayer, toggleBounds,
     addControlPanel, setPanelLayer,
     zoomToFeatureByName, resetView, fitToData, clearAll,
     setFeatureClickHandler, invalidate,

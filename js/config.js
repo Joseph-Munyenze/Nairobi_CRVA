@@ -31,6 +31,7 @@ const CRVA_CONFIG = {
       hazardRaster: null, hazardLayer: "data/waterstress_hazard.geojson",
       hazardClassField: "gridcode", hazardNoData: [0]
     },
+    landslide: { label: "Landslide Hazard", enabled: false }
   },
 
   sectors: {
@@ -40,32 +41,29 @@ const CRVA_CONFIG = {
       subsectors: {
         health: {
           label: "Health (Flood)", enabled: true, hazard: "flood",
-          indexLayer: "data/flood_health.geojson", nameField: "Name",
-          components: ["risk", "impact", "exposure", "vulnerability"],
-          indices: { risk: "risk", impact: "impact", exposure: "exposure", vulnerability: "vulnerability" },
+          indexLayer: "data/flood_health_areas.geojson",
+          nameField: "Name",
+          // Facilities aggregated into the 147 KNBS areas as a visible choropleth.
+          components: ["facVeryHigh", "facHighPlus", "facTotal"],
+          indices: {
+            facVeryHigh: "facVeryHigh",
+            facHighPlus: "facHighPlus",
+            facTotal:    "facTotal"
+          },
+          classify: { facVeryHigh: "jenks", facHighPlus: "jenks", facTotal: "jenks" },
           unitLabel: "Areas", unitLabelOne: "area",
-          extraFields: [ { field: "hazardMean", label: "Flood hazard (mean)", format: "num" } ],
-          // The health facility points remain available as an optional overlay.
+          extraFields: [
+            { field: "facTotal",    label: "Health facilities (total)", format: "int" },
+            { field: "facVeryHigh", label: "In very high risk",         format: "int" },
+            { field: "facHigh",     label: "In high risk",              format: "int" },
+            { field: "facModerate", label: "In moderate risk",          format: "int" },
+            { field: "zoneLabel",   label: "Air-quality hazard zone",   format: "text" }
+          ],
+          // The original facility points remain available as an optional overlay.
           assetLayer: "data/health_facilities.geojson",
           assetLabel: "Health Facilities", assetLabelOne: "health facility",
           assetNameField: "Facility_N", assetRiskField: "RiskZone",
           assetClassField: "RiskClass", assetTypeField: "Type", assetOwnerField: "Owner"
-        },
-        floodEducation: {
-          label: "Education (Flood)", enabled: true, hazard: "flood",
-          indexLayer: "data/flood_education.geojson", nameField: "Name",
-          components: ["risk", "impact", "exposure", "vulnerability"],
-          indices: { risk: "risk", impact: "impact", exposure: "exposure", vulnerability: "vulnerability" },
-          unitLabel: "Areas", unitLabelOne: "area",
-          extraFields: [ { field: "hazardMean", label: "Flood hazard (mean)", format: "num" } ]
-        },
-        floodVulnerable: {
-          label: "Vulnerable Population (Flood)", enabled: true, hazard: "flood",
-          indexLayer: "data/flood_vulnerable.geojson", nameField: "Name",
-          components: ["risk", "impact", "exposure", "vulnerability"],
-          indices: { risk: "risk", impact: "impact", exposure: "exposure", vulnerability: "vulnerability" },
-          unitLabel: "Areas", unitLabelOne: "area",
-          extraFields: [ { field: "hazardMean", label: "Flood hazard (mean)", format: "num" } ]
         },
         aqHealth: {
           hazard: "airquality",
@@ -129,7 +127,7 @@ const CRVA_CONFIG = {
 
     finance: {
       label: "Finance and Production", enabled: true,
-      subsectors: { ...makeColdHeatFinance(), ...makeFloodFinance() }
+      subsectors: makeColdHeatFinance()
     },
 
     environment: {
@@ -204,18 +202,9 @@ const CRVA_CONFIG = {
 };
 
 function makeFloodInfra() {
-  // One subsector per flood Infrastructure dataset, grouped the same clean way
-  // as Air Quality: hazard named in each label, same 5 CRVA components in the
-  // same order, 147 KNBS areas, classified to the 5-class legend.
-  const defs = {
-    housing:     "Housing (Flood)",
-    wash:        "WASH (Flood)",
-    sports:      "Sports & Recreation (Flood)",
-    energy:      "Energy (Flood)",
-    ict:         "ICT (Flood)",
-    publicworks: "Public Works (Flood)",
-    transport:   "Transport (Flood)"
-  };
+  const defs = { housing: "Housing & Public Buildings", wash: "WASH",
+    sports: "Sports & Recreation", energy: "Energy", ict: "ICT",
+    publicworks: "Public Works", transport: "Transport" };
   const subs = {};
   for (const [key, label] of Object.entries(defs)) {
     subs[key] = {
@@ -225,7 +214,7 @@ function makeFloodInfra() {
       indices: { risk: "risk", impact: "impact", exposure: "exposure",
         sensitivity: "sensitivity", vulnerability: "vulnerability", adaptiveCap: "adaptiveCap" },
       unitLabel: "Areas", unitLabelOne: "area",
-      extraFields: [ { field: "hazardMean", label: "Flood hazard (mean)", format: "num" } ]
+      extraFields: [ { field: "hazardMean", label: "Hazard (mean)", format: "num" } ]
     };
   }
   return subs;
@@ -270,37 +259,6 @@ function makeWaterStressSocio() {
       unitLabel: "Areas", unitLabelOne: "area",
       extraFields: [ { field: "zoneLabel", label: "Hazard zone", format: "text" },
                      { field: "totalPop", label: "Total population", format: "int" } ]
-    };
-  }
-  return subs;
-}
-
-function makeFloodFinance() {
-  // Flood-hazard Finance & Production subsectors (147 KNBS areas). Each carries
-  // exposure, a per-domain sensitivity, an area adaptive capacity and a
-  // normalised risk; the Overall layer adds a combined vulnerability.
-  const defs = {
-    floodfinFinance:     { label: "Finance (Flood)",            file: "floodfin_finance" },
-    floodfinAgriculture: { label: "Agriculture (Flood)",        file: "floodfin_agriculture" },
-    floodfinIndustrial:  { label: "Industrial (Flood)",         file: "floodfin_industrial" },
-    floodfinTrade:       { label: "Trade & Markets (Flood)",    file: "floodfin_trade" },
-    floodfinOverall:     { label: "Overall Finance & Production (Flood)", file: "floodfin_overall",
-                           overall: true }
-  };
-  const subs = {};
-  for (const [key, d] of Object.entries(defs)) {
-    const comps = d.overall
-      ? ["risk", "exposure", "sensitivity", "vulnerability", "adaptiveCap"]
-      : ["risk", "exposure", "sensitivity", "adaptiveCap"];
-    const idx = { risk: "risk", exposure: "exposure", sensitivity: "sensitivity", adaptiveCap: "adaptiveCap" };
-    if (d.overall) idx.vulnerability = "vulnerability";
-    subs[key] = {
-      label: d.label, enabled: true, hazard: "flood",
-      indexLayer: `data/${d.file}.geojson`, nameField: "Name",
-      components: comps,
-      indices: idx,
-      unitLabel: "Areas", unitLabelOne: "area",
-      extraFields: [ { field: "hazardMean", label: "Flood hazard (mean)", format: "num" } ]
     };
   }
   return subs;

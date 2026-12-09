@@ -11,7 +11,7 @@
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
         integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-  <link rel="stylesheet" href="css/style.css?v=1796833773128">
+  <link rel="stylesheet" href="css/style.css?v=1789999816236">
 </head>
 
 <body>
@@ -112,6 +112,27 @@
     </div>
 
     <div id="statsContent">
+      <!-- KPI cards -->
+      <div class="kpi-grid">
+        <div class="kpi">
+          <span class="kpi-num" id="kpiUnits">—</span>
+          <span class="kpi-lab" id="kpiUnitsLabel">Sublocations analysed</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-num" id="kpiAssets">—</span>
+          <span class="kpi-lab" id="kpiAssetLabel">Assets</span>
+        </div>
+        <div class="kpi kpi-alert">
+          <span class="kpi-num" id="kpiVeryHigh">—</span>
+          <span class="kpi-lab" id="kpiVeryHighLabel">In very high risk zones</span>
+          <span class="kpi-sub" id="kpiVeryHighPct">—</span>
+        </div>
+        <div class="kpi kpi-warn">
+          <span class="kpi-num" id="kpiHighPlus">—</span>
+          <span class="kpi-lab" id="kpiHighPlusLabel">In high + very high zones</span>
+          <span class="kpi-sub" id="kpiHighPlusPct">—</span>
+        </div>
+      </div>
 
       <!-- Chart A -->
       <section class="panel">
@@ -175,12 +196,12 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 
-<script src="js/config.js?v=1796833773128"></script>
-<script src="js/data.js?v=1796833773128"></script>
-<script src="js/stats.js?v=1796833773128"></script>
-<script src="js/charts.js?v=1796833773128"></script>
-<script src="js/map.js?v=1796833773128"></script>
-<script src="js/report.js?v=1796833773128"></script>
-<script src="js/app.js?v=1796833773128"></script>
+<script src="js/config.js?v=1789999816236"></script>
+<script src="js/data.js?v=1789999816236"></script>
+<script src="js/stats.js?v=1789999816236"></script>
+<script src="js/charts.js?v=1789999816236"></script>
+<script src="js/map.js?v=1789999816236"></script>
+<script src="js/report.js?v=1789999816236"></script>
+<script src="js/app.js?v=1789999816236"></script>
 </body>
 </html>

@@ -14,7 +14,6 @@
     showHazard: true,
     showAssets: true,
     showIndex: true,
-    showBounds: false,
     indexOpacity: 0.8,
     classFilter: "all",
     basemap: "streets",
@@ -132,7 +131,7 @@
     comps.forEach(c => {
       const opt = document.createElement("option");
       opt.value = c.key;
-      opt.textContent = c.label;
+      opt.textContent = c.inverted ? `${c.label} (inverted)` : c.label;
       if (c.key === state.component) opt.selected = true;
       sel.appendChild(opt);
     });
@@ -172,9 +171,6 @@
   function wireFilters() {
     $("hazardSelect").addEventListener("change", e => {
       state.hazard = e.target.value;
-      // Land on the hazard's own surface first: selecting a hazard shows that
-      // hazard layer (sector = none). The user can then drill into a subsector.
-      state.sector = "__none__";
       // Rebuild the sector, subsector and component menus so only this hazard's
       // linked layers are offered, then load.
       buildFilters();
@@ -236,9 +232,8 @@
   function buildControlPanel(ss, haveHazard, hazardPath) {
     const layers = [];
     if (ss) {
-      layers.push({ key: "index", label: "Sublocations", checked: state.showIndex });
-      layers.push({ key: "bounds", label: "Sublocation boundaries", checked: state.showBounds,
-        title: "Area outlines only, for context" });
+      const unitLabel = ss.unitLabel || "Sublocation";
+      layers.push({ key: "index", label: `${unitLabel} choropleth`, checked: state.showIndex });
     }
     layers.push({ key: "hazard", label: CRVA_CONFIG.hazards[state.hazard].label,
       checked: state.showHazard && haveHazard,
@@ -258,7 +253,6 @@
       },
       onLayer: (key, on) => {
         if (key === "index")  { state.showIndex = on;  MapView.toggleIndex(on); }
-        if (key === "bounds") { state.showBounds = on; MapView.toggleBounds(on); }
         if (key === "hazard") { state.showHazard = on; MapView.toggleHazard(on);
           if (subsectorCfg()) MapView.restyleIndexLayer(subsectorCfg(), state.component, state.schemes); }
         if (key === "assets") { state.showAssets = on; MapView.toggleAssets(on); }
@@ -328,15 +322,6 @@
       showEmptyState(true);
       setStatus("", "");
       return;
-    }
-
-    // Guard: if the active component isn't offered by this subsector (e.g. moving
-    // to AQ Sports, which has no "risk"), fall back to its first component before
-    // any classification or render runs — otherwise schemes[component] is
-    // undefined and classOf() throws.
-    const avail = DataService.componentsFor(ss);
-    if (!avail.some(c => c.key === state.component)) {
-      state.component = avail[0] ? avail[0].key : state.component;
     }
 
     showEmptyState(false);
@@ -419,7 +404,6 @@
 
     if (restyleOnly) {
       MapView.restyleIndexLayer(ss, state.component, state.schemes);
-      MapView.restyleHazard();   // recolour the hazard surface with the new theme
     } else {
       const hzCfg = CRVA_CONFIG.hazards[state.hazard] || {};
       hzCfg.__id = state.hazard;
@@ -432,11 +416,6 @@
       if (haveHaz && state.showHazard) MapView.toggleHazard(true);
 
       MapView.renderIndexLayer(state.data.index, ss, state.component, state.schemes);
-      // Keep the on-map layer in sync with the Sublocations toggle (on by default).
-      MapView.toggleIndex(state.showIndex);
-      // Outlines-only context layer (off by default, user toggles it on).
-      MapView.renderBoundsLayer(state.data.index);
-      MapView.toggleBounds(state.showBounds);
 
       MapView.renderAssetLayer(state.data.assets, ss);
       if (state.data.assets && state.showAssets) MapView.toggleAssets(true);
@@ -466,7 +445,28 @@
       const high = dist.dist[4] || 0;
       const classified = features.length - dist.noData;
       const pct = n => (classified ? ((n / classified) * 100).toFixed(1) : "0.0");
-      // KPI cards removed from the UI; figures are still computed for the PDF report.
+      const compLabel = DataService.componentLabel(state.component).toLowerCase();
+
+      $("kpiUnits").textContent = features.length;
+      $("kpiUnitsLabel").textContent = `${unitLabel} analysed`;
+
+      if (hasAssets) {
+        // context card: total assets in the layer
+        const k = Stats.kpis(features, state.assetStats);
+        $("kpiAssets").textContent = k.assets.toLocaleString();
+        $("kpiAssetLabel").textContent = ss.assetLabel;
+      } else {
+        $("kpiAssets").textContent = classified.toLocaleString();
+        $("kpiAssetLabel").textContent = `${unitLabel} classified`;
+      }
+
+      $("kpiVeryHigh").textContent = vhigh.toLocaleString();
+      $("kpiVeryHighLabel").textContent = `Highest ${compLabel} class`;
+      $("kpiVeryHighPct").textContent = `${pct(vhigh)}% of ${unitLabel.toLowerCase()}`;
+      $("kpiHighPlus").textContent = (high + vhigh).toLocaleString();
+      $("kpiHighPlusLabel").textContent = `Top two ${compLabel} classes`;
+      $("kpiHighPlusPct").textContent = `${pct(high + vhigh)}% of ${unitLabel.toLowerCase()}`;
+
       state.lastStats = { kpis: {
         units: features.length,
         assets: hasAssets ? Stats.kpis(features, state.assetStats).assets : classified,
@@ -502,7 +502,7 @@
         <span class="rank-n">${i + 1}</span>
         <span class="rank-name">${r.name}</span>
         <span class="rank-val">${r.value.toFixed(r.value >= 100 ? 0 : 4)}</span>
-        <span class="rank-chip" style="background:${DataService.classColors(r.cls, state.component).bg};color:${DataService.classColors(r.cls, state.component).fg}">
+        <span class="rank-chip" style="background:${DataService.colorForClass(r.cls, state.component)}">
           ${DataService.classLabel(r.cls)}</span>
       </li>`).join("") : `<li class="rank-empty">No values available for this component.</li>`;
 
@@ -521,7 +521,7 @@
           <span class="rank-n">${i + 1}</span>
           <span class="rank-name">${r.name}</span>
           <span class="rank-val strong">${r.value} of ${r.total}</span>
-          <span class="rank-chip" style="background:${DataService.classColors(5, "risk").bg};color:${DataService.classColors(5, "risk").fg}">Very High</span>
+          <span class="rank-chip" style="background:${DataService.colorForClass(5, "risk")}">Very High</span>
         </li>`).join("") : `<li class="rank-empty">No ${ss.assetLabel.toLowerCase()} in the highest risk class.</li>`;
       $("topAssetList").querySelectorAll(".rank-row").forEach(row => {
         row.addEventListener("click", () => focusOnParent(row.dataset.name, ss));
@@ -542,7 +542,7 @@
             <span class="rank-n">${i + 1}</span>
             <span class="rank-name">${r.name}</span>
             <span class="rank-val">${r.value.toFixed(r.value >= 100 ? 0 : 4)}</span>
-            <span class="rank-chip" style="background:${DataService.classColors(r.cls, secondary.key).bg};color:${DataService.classColors(r.cls, secondary.key).fg}">
+            <span class="rank-chip" style="background:${DataService.colorForClass(r.cls, secondary.key)}">
               ${DataService.classLabel(r.cls)}</span>
           </li>`).join("") : `<li class="rank-empty">No values available.</li>`;
         $("topAssetList").querySelectorAll(".rank-row").forEach(row => {
