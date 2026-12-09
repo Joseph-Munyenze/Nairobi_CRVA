@@ -296,10 +296,10 @@ const MapView = (() => {
       const range = scheme.method === "pre-classified"
         ? `Class ${c.value}`
         : `${fmt(lo)} – ${fmt(hi)}`;
-      return `<div class="lg-row">
-                <span class="lg-sw" style="background:${DataService.colorForClass(c.value, componentKey)}"></span>
-                <span class="lg-lbl">${c.label}</span>
-                <span class="lg-rng">${range}</span>
+      return `<div class="lg-row" style="display:flex;align-items:center;gap:7px;font-size:11px;line-height:1.2">
+                <span class="lg-sw" style="flex:0 0 15px;width:15px;height:15px;border-radius:3px;border:1px solid rgba(38,50,56,.18);background:${DataService.colorForClass(c.value, componentKey)}"></span>
+                <span class="lg-lbl" style="flex:1 1 auto">${c.label}</span>
+                <span class="lg-rng" style="flex:0 0 auto;color:#617076;font-size:9.5px">${range}</span>
               </div>`;
     }).join("");
 
@@ -317,12 +317,13 @@ const MapView = (() => {
     const hazRamp = hazCfg ? hazardRampFor(hazCfg) : CRVA_CONFIG.floodRamp;
     const hazName = hazCfg ? (hazCfg.label || "Hazard") : "Hazard";
     const hazardBlock = hazardOn ? `
-      <div class="lg-sub">
-        <span class="lg-sub-title">${hazName}</span>
-        <div class="lg-ramp">
-          ${hazRamp.map(c => `<span class="lg-sw" style="background:${c}"></span>`).join("")}
-        </div>
-        <div class="lg-ends"><span>Very low</span><span>Very high</span></div>
+      <div class="lg-sub" style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(38,50,56,.12)">
+        <span class="lg-sub-title" style="font-size:10px;font-weight:700;color:#617076;text-transform:uppercase;letter-spacing:.03em">${hazName}</span>
+        ${CRVA_CONFIG.classes.slice().reverse().map(c => `
+          <div class="lg-row" style="display:flex;align-items:center;gap:7px;font-size:11px;line-height:1.2;margin-top:3px">
+            <span class="lg-sw" style="flex:0 0 15px;width:15px;height:15px;border-radius:3px;border:1px solid rgba(38,50,56,.18);background:${hazRamp[c.value - 1]}"></span>
+            <span class="lg-lbl" style="flex:1 1 auto">${c.label}</span>
+          </div>`).join("")}
       </div>` : "";
 
     legendCtl._div.innerHTML = `
@@ -356,9 +357,9 @@ const MapView = (() => {
     const ramp = hazardRampFor(hazardCfg);
     const label = hazardCfg.label || "Hazard";
     const rows = CRVA_CONFIG.classes.slice().reverse().map(c => `
-      <div class="lg-row">
-        <span class="lg-sw" style="background:${ramp[c.value - 1]}"></span>
-        <span class="lg-lbl">${c.label}</span>
+      <div class="lg-row" style="display:flex;align-items:center;gap:7px;font-size:11px;line-height:1.2;margin-top:3px">
+        <span class="lg-sw" style="flex:0 0 15px;width:15px;height:15px;border-radius:3px;border:1px solid rgba(38,50,56,.18);background:${ramp[c.value - 1]}"></span>
+        <span class="lg-lbl" style="flex:1 1 auto">${c.label}</span>
       </div>`).join("");
     legendCtl._div.innerHTML = `
       <div class="lg-head">
