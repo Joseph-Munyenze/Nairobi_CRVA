@@ -282,6 +282,37 @@ const DataService = (() => {
     return rampFor(componentKey)[cls - 1] || CRVA_CONFIG.noDataColor;
   }
 
+  /** Best-contrast text colour (black or white) for a given background.
+      Uses WCAG relative luminance so labels stay readable on any ramp. */
+  function textOn(bg) {
+    if (!bg) return "#263238";
+    let r, g, b;
+    const hex = bg.trim().replace(/^#/, "");
+    if (/^[0-9a-f]{3}$/i.test(hex)) {
+      r = parseInt(hex[0] + hex[0], 16);
+      g = parseInt(hex[1] + hex[1], 16);
+      b = parseInt(hex[2] + hex[2], 16);
+    } else if (/^[0-9a-f]{6}$/i.test(hex)) {
+      r = parseInt(hex.slice(0, 2), 16);
+      g = parseInt(hex.slice(2, 4), 16);
+      b = parseInt(hex.slice(4, 6), 16);
+    } else {
+      const m = bg.match(/rgba?\(([^)]+)\)/i);
+      if (m) { [r, g, b] = m[1].split(",").map(n => parseFloat(n)); }
+      else return "#263238";
+    }
+    const lin = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    // Contrast ratio vs white is (1.05)/(L+0.05); vs black is (L+0.05)/0.05.
+    return (L + 0.05) / 0.05 >= 1.05 / (L + 0.05) ? "#1a1a1a" : "#ffffff";
+  }
+
+  /** Convenience: the class colour plus its best-contrast text colour. */
+  function classColors(cls, componentKey) {
+    const bg = colorForClass(cls, componentKey);
+    return { bg, fg: textOn(bg) };
+  }
+
   function classLabel(cls) {
     if (cls === null || cls === undefined) return "No data";
     const c = CRVA_CONFIG.classes.find(x => x.value === cls);
@@ -381,7 +412,7 @@ const DataService = (() => {
     getField,
     getComponentValue,
     buildClassification,
-    colorForClass,
+    colorForClass, textOn, classColors,
     classLabel,
     componentLabel,
     rampFor,
