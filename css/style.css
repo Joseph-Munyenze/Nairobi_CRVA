@@ -1049,6 +1049,16 @@ select option:disabled { color: var(--grey-dark2); }
 .lg-sw { flex: 1; display: block; }
 .lg-sw.sm { flex: 0 0 9px; height: 9px; border-radius: 2px; border: 1px solid rgba(38, 50, 56, 0.14); }
 
+/* Vertical 5-class legend rows */
+.lg-rows { display: flex; flex-direction: column; gap: 3px; }
+.lg-row { display: flex; align-items: center; gap: 7px; font-size: 11px; line-height: 1.2; }
+.lg-row .lg-sw {
+  flex: 0 0 15px; width: 15px; height: 15px; border-radius: 3px;
+  border: 1px solid rgba(38, 50, 56, 0.18);
+}
+.lg-row .lg-lbl { flex: 1 1 auto; color: var(--black); }
+.lg-row .lg-rng { flex: 0 0 auto; color: var(--grey-dark3); font-size: 9.5px; font-variant-numeric: tabular-nums; }
+
 .lg-ends {
   display: flex;
   justify-content: space-between;

@@ -191,8 +191,7 @@ const Report = (() => {
       startY: y,
       head: [["Indicator", "Value"]],
       body: ctx.hasAssets ? [
-        [`${ctx.unitLabel} analysed`, String(ctx.kpis.units)],
-        [`${ctx.assetLabel} assessed`, ctx.kpis.assets.toLocaleString()],
+        ["Sublocations", String(ctx.kpis.units)],
         [`${ctx.assetLabel} in very high risk zones`,
          `${ctx.kpis.veryHigh.toLocaleString()}  (${ctx.kpis.veryHighPct}%)`],
         [`${ctx.assetLabel} in high or very high risk zones`,
@@ -200,8 +199,7 @@ const Report = (() => {
         [`${ctx.unitLabel} with no demographic data`,
          String(ctx.schemes[ctx.componentKey].excluded)]
       ] : [
-        [`${ctx.unitLabel} analysed`, String(ctx.kpis.units)],
-        [`${ctx.unitLabel} classified`, ctx.kpis.assets.toLocaleString()],
+        ["Sublocations", String(ctx.kpis.units)],
         [`${ctx.unitLabel} in the highest ${ctx.componentLabel.toLowerCase()} class`,
          `${ctx.kpis.veryHigh.toLocaleString()}  (${ctx.kpis.veryHighPct}%)`],
         [`${ctx.unitLabel} in the top two ${ctx.componentLabel.toLowerCase()} classes`,
@@ -295,41 +293,6 @@ const Report = (() => {
       });
       y = doc.lastAutoTable.finalY + 9;
     }
-
-    /* Method and caveats */
-    y = sectionTitle(doc, "Method and caveats", y);
-
-    const scheme = ctx.schemes[ctx.componentKey];
-    const methodText = scheme.method === "pre-classified"
-      ? "Index values are supplied pre-classified on a 1–5 scale."
-      : `Index values are continuous. The five classes shown are equal-interval ` +
-        `breaks cut over the layer minimum and maximum ` +
-        `(${fmt(scheme.min)} to ${fmt(scheme.max)} for ${ctx.componentLabel.toLowerCase()}).`;
-
-    y = paragraph(doc, methodText, y);
-
-    if (scheme.excluded > 0) {
-      y = paragraph(doc,
-        `${scheme.excluded} of ${ctx.features.length} ${un} carry no data for ` +
-        `this component and are excluded from classification, charts and ` +
-        `rankings rather than counted as zero.`, y);
-    }
-
-    if (ctx.inverted) {
-      y = paragraph(doc,
-        `${ctx.componentLabel} is inverted: a high value is a good outcome. It is ` +
-        `symbolised on a reversed ramp so that red always denotes the worst ` +
-        `condition, whichever component is mapped, and it is ranked lowest-first.`, y);
-    }
-
-    if (ctx.hasAssets) {
-      y = paragraph(doc,
-        `${ctx.assetLabel} were assigned to ${un} by point-in-polygon overlay ` +
-        `rather than by attribute join, as the asset location field is ` +
-        `inconsistently named.`, y);
-    }
-
-    y = paragraph(doc, `Data sources: ${CRVA_CONFIG.meta.source}.`, y);
 
     footers(doc);
 
