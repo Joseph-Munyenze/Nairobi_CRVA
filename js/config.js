@@ -31,6 +31,11 @@ const CRVA_CONFIG = {
       hazardRaster: null, hazardLayer: "data/waterstress_hazard.geojson",
       hazardClassField: "gridcode", hazardNoData: [0]
     },
+    heat: {
+      label: "Heat Hazard", enabled: true,
+      hazardRaster: null, hazardLayer: "data/heat_hazard.geojson",
+      hazardClassField: "gridcode", hazardNoData: [0]
+    },
   },
 
   sectors: {
@@ -118,6 +123,15 @@ const CRVA_CONFIG = {
           extraFields: [ { field: "zoneLabel", label: "Hazard zone", format: "text" },
                          { field: "greenPct", label: "Green space %", format: "num" } ]
         },
+        heatHealth: {
+          label: "Health (Heat)", enabled: true, hazard: "heat",
+          indexLayer: "data/heat_health.geojson", nameField: "Name",
+          components: ["risk", "impact", "sensitivity", "vulnerability", "adaptiveCap"],
+          indices: { risk: "risk", impact: "impact", sensitivity: "sensitivity",
+            vulnerability: "vulnerability", adaptiveCap: "adaptiveCap" },
+          unitLabel: "Areas", unitLabelOne: "area",
+          extraFields: [ { field: "hazardMean", label: "Heat hazard (mean)", format: "num" } ]
+        },
         ...makeWaterStressSocio()
       }
     },
@@ -188,7 +202,8 @@ const CRVA_CONFIG = {
     flood:      ["#deebf7", "#9ecae1", "#4292c6", "#2171b5", "#08306b"],
     airquality: ["#e0ecf4", "#9ebcda", "#8c96c6", "#8856a7", "#810f7c"],
     coldheat:   ["#eff3ff", "#bdd7e7", "#6baed6", "#3182bd", "#08519c"],
-    waterstress:["#f7fcf0", "#bae4bc", "#7bccc4", "#2b8cbe", "#08589e"]
+    waterstress:["#f7fcf0", "#bae4bc", "#7bccc4", "#2b8cbe", "#08589e"],
+    heat:       ["#fee5d9", "#fcae91", "#fb6a4a", "#de2d26", "#a50f15"]
   },
 
   defaults: {
