@@ -228,6 +228,17 @@ function makeFloodInfra() {
       extraFields: [ { field: "hazardMean", label: "Flood hazard (mean)", format: "num" } ]
     };
   }
+  // Overall Infrastructure aggregate (combined across all subsectors): the
+  // inventory's "Infrastructure Impact" and "Infrastructure Risk", plus the
+  // combined exposure index.
+  subs.infrastructure = {
+    label: "Infrastructure Overall (Flood)", enabled: true, hazard: "flood",
+    indexLayer: "data/flood_infrastructure.geojson", nameField: "Name",
+    components: ["risk", "impact", "exposure"],
+    indices: { risk: "risk", impact: "impact", exposure: "exposure" },
+    unitLabel: "Areas", unitLabelOne: "area",
+    extraFields: [ { field: "hazardMean", label: "Flood hazard (mean)", format: "num" } ]
+  };
   return subs;
 }
 
